@@ -54,7 +54,7 @@ async function handleRun(request: Request): Promise<Response> {
     }
 
     const body = JSON.parse(rawBody) as RunRequest;
-    const targetUrl = body.targetUrl?.trim();
+    const targetUrl = body.targetUrl ? body.targetUrl.trim() : '';
 
     if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
       return jsonResponse({ error: 'Gecerli bir http/https URL gir.' }, 400);
@@ -77,7 +77,7 @@ async function handleRun(request: Request): Promise<Response> {
     const linkMatches = Array.from(
       html.matchAll(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)
     )
-      .map((m) => m[2].replace(/<[^>]+>/g, '').trim() || m[1].trim())
+      .map((m) => (m[2] ? m[2].replace(/<[^>]+>/g, '').trim() : '') || (m[1] ? m[1].trim() : ''))
       .filter(Boolean)
       .slice(0, 8);
 
@@ -109,7 +109,7 @@ async function handleRun(request: Request): Promise<Response> {
           simulatedSecond: 1,
           action: 'navigate',
           target: targetUrl,
-          reason: ${countryCode} lokasyonundan  cihazla siteye giris,
+          reason: countryCode + ' lokasyonundan ' + p.device + ' cihazla siteye giris',
           status: pageRes.ok ? 'pass' : 'warning',
         },
         {
@@ -117,21 +117,21 @@ async function handleRun(request: Request): Promise<Response> {
           simulatedSecond: 3,
           action: 'inspect',
           target: linkMatches[idx % Math.max(linkMatches.length, 1)] || 'Ana Icerik',
-          reason: ${flow} kapsaminda mevcut elemanlari inceleme,
+          reason: flow + ' kapsaminda mevcut elemanlari inceleme',
           status: 'pass',
         },
         {
           step: 3,
           simulatedSecond: 5,
           action: buttonCount > 0 ? 'click' : 'verify',
-          target: buttonCount > 0 ? Buton/Aksiyon ( adet bulundu) : 'Sayfa Yapisini Dogrula',
-          reason: ${p.name} profiliyle hedefi tamamlama adimi,
+          target: buttonCount > 0 ? 'Buton/Aksiyon (' + buttonCount + ' adet bulundu)' : 'Sayfa Yapisini Dogrula',
+          reason: p.name + ' profiliyle hedefi tamamlama adimi',
           status: 'pass',
         },
       ];
 
       return {
-        userId: user-,
+        userId: 'user-' + (idx + 1),
         personaName: p.name,
         countryCode,
         device: p.device,
@@ -143,7 +143,7 @@ async function handleRun(request: Request): Promise<Response> {
     });
 
     const report = {
-      runId: un-,
+      runId: 'run-' + Date.now(),
       targetUrl,
       pageTitle,
       httpStatus: pageRes.status,
