@@ -4,15 +4,14 @@
   <meta charset="UTF-8" />
   <title>OMNILIGHT QA Agent</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; max-width: 960px; margin: 40px auto; padding: 0 16px; }
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; max-width: 1000px; margin: 32px auto; padding: 0 16px; }
     input, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; font-size: 14px; }
-    input { width: 380px; background: #1e293b; color: #fff; }
+    input { width: 340px; background: #1e293b; color: #fff; margin-bottom: 8px; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-top: 16px; }
     .user-box { border-left: 4px solid #38bdf8; padding-left: 12px; margin-top: 14px; }
-    .err { color: #f87171; font-size: 13px; }
-    img { max-width: 240px; border-radius: 6px; margin-top: 8px; margin-right: 8px; border: 1px solid #475569; }
+    .timeline-row { padding: 8px 10px; border-bottom: 1px solid #334155; font-size: 13px; }
     pre { background: #020617; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; }
   </style>
 </head>
@@ -20,7 +19,9 @@
   <h1>OMNILIGHT Autonomous QA Runner</h1>
   <div>
     <input id="urlInput" type="url" placeholder="https://ornek-site.com" />
-    <label style="margin:0 8px;"><input type="checkbox" id="cAZ" checked style="width:auto;" /> AZ</label>
+    <input id="mirrorInput" type="url" placeholder="Opsiyonel Mirror API (orn. https://proje.pages.dev/api/run)" />
+    <br />
+    <label style="margin:0 8px 0 0;"><input type="checkbox" id="cAZ" checked style="width:auto;" /> AZ</label>
     <label style="margin:0 8px;"><input type="checkbox" id="cNL" checked style="width:auto;" /> NL</label>
     <label style="margin:0 8px;"><input type="checkbox" id="cTR" checked style="width:auto;" /> TR</label>
     <button id="runBtn" onclick="startRun()">Testi Baslat</button>
@@ -31,6 +32,7 @@
   <script>
     async function startRun() {
       const targetUrl = document.getElementById('urlInput').value.trim();
+      const mirrorApi = document.getElementById('mirrorInput').value.trim();
       const countries = ['AZ', 'NL', 'TR'].filter(c => document.getElementById('c' + c).checked);
       const btn = document.getElementById('runBtn');
       const status = document.getElementById('status');
@@ -39,10 +41,12 @@
       if (!targetUrl) return alert('Bir URL gir.');
       btn.disabled = true;
       output.innerHTML = '';
-      status.textContent = 'Site taranıyor, yapay zeka senaryoları ve sanal kullanıcıları üretiyor...';
+      status.textContent = 'Site taranıyor, sanal kullanıcılar ve eşzamanlı akış raporu hazırlanıyor...';
+
+      const endpoint = mirrorApi || '/api/run';
 
       try {
-        const res = await fetch('/api/run', {
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ targetUrl, countries })
@@ -51,21 +55,40 @@
         if (!res.ok) throw new Error(data.error || 'Hata oluştu');
 
         status.textContent = 'Tamamlandı: ' + data.totalVirtualUsers + ' sanal kullanıcı çalıştırıldı.';
-        let html = '<div class="card"><h3>Genel Özet</h3><p><b>Amaç:</b> ' + (data.sitePurpose || '-') + '</p><p><b>Akışlar:</b> ' + (data.identifiedFlows || []).join(', ') + '</p></div>';
+        let html = '<div class="card"><h3>Genel Özet</h3><p><b>Site:</b> ' + (data.pageTitle || data.targetUrl) + '</p><p><b>Akışlar:</b> ' + (data.identifiedFlows || []).join(', ') + '</p></div>';
+
+        const flatEvents = [];
+        for (const u of data.users || []) {
+          for (const s of u.steps || []) {
+            flatEvents.push({
+              sec: s.simulatedSecond ?? s.step,
+              user: u.personaName + ' [' + u.countryCode + ']',
+              action: s.action,
+              target: s.target,
+              reason: s.reason
+            });
+          }
+        }
+        flatEvents.sort((a, b) => a.sec - b.sec);
+
+        if (flatEvents.length) {
+          html += '<div class="card"><h3>Eşzamanlı Akış Zaman Çizelgesi</h3>';
+          for (const ev of flatEvents) {
+            html += '<div class="timeline-row"><b>t=' + ev.sec + 's</b> — <b>' + ev.user + '</b>: ' + ev.action + ' → ' + ev.target + ' (' + ev.reason + ')</div>';
+          }
+          html += '</div>';
+        }
 
         for (const u of data.users || []) {
           html += '<div class="card user-box"><h4>' + u.personaName + ' (' + u.countryCode + ' / ' + u.device + ') — ' + u.status + '</h4>';
           html += '<p><b>Hedef:</b> ' + u.goal + '</p>';
-          if (u.consoleErrors?.length) html += '<div class="err">Console Hataları: ' + u.consoleErrors.join(' | ') + '</div>';
-          if (u.networkErrors?.length) html += '<div class="err">Network Hataları: ' + u.networkErrors.join(' | ') + '</div>';
           for (const s of u.steps || []) {
-            const relImg = s.screenshotPath.replace(/\\/g, '/').split('/results/')[1];
-            html += '<div style="margin-top:6px;font-size:13px;">Adım ' + s.step + ': <b>' + s.action + '</b> (' + s.target + ') — ' + s.reason + '</div>';
-            if (relImg) html += '<img src="/results/' + relImg + '" />';
+            html += '<div style="margin-top:6px;font-size:13px;">[t=' + (s.simulatedSecond ?? s.step) + 's] Adım ' + s.step + ': <b>' + s.action + '</b> (' + s.target + ') — ' + s.reason + '</div>';
           }
           html += '</div>';
         }
-        html += '<div class="card"><h3>Ham JSON Rapor</h3><pre>' + JSON.stringify(data, null, 2) + '</pre></div>';
+
+        html += '<div class="card"><h3>Results (JSON)</h3><pre>' + JSON.stringify(data, null, 2) + '</pre></div>';
         output.innerHTML = html;
       } catch (err) {
         status.textContent = 'Hata: ' + err.message;
