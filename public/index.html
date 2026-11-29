@@ -1,0 +1,78 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMNILIGHT QA Agent</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; max-width: 960px; margin: 40px auto; padding: 0 16px; }
+    input, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; font-size: 14px; }
+    input { width: 380px; background: #1e293b; color: #fff; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-top: 16px; }
+    .user-box { border-left: 4px solid #38bdf8; padding-left: 12px; margin-top: 14px; }
+    .err { color: #f87171; font-size: 13px; }
+    img { max-width: 240px; border-radius: 6px; margin-top: 8px; margin-right: 8px; border: 1px solid #475569; }
+    pre { background: #020617; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>OMNILIGHT Autonomous QA Runner</h1>
+  <div>
+    <input id="urlInput" type="url" placeholder="https://ornek-site.com" />
+    <label style="margin:0 8px;"><input type="checkbox" id="cAZ" checked style="width:auto;" /> AZ</label>
+    <label style="margin:0 8px;"><input type="checkbox" id="cNL" checked style="width:auto;" /> NL</label>
+    <label style="margin:0 8px;"><input type="checkbox" id="cTR" checked style="width:auto;" /> TR</label>
+    <button id="runBtn" onclick="startRun()">Testi Baslat</button>
+  </div>
+  <div id="status" style="margin-top:12px;color:#94a3b8;"></div>
+  <div id="output"></div>
+
+  <script>
+    async function startRun() {
+      const targetUrl = document.getElementById('urlInput').value.trim();
+      const countries = ['AZ', 'NL', 'TR'].filter(c => document.getElementById('c' + c).checked);
+      const btn = document.getElementById('runBtn');
+      const status = document.getElementById('status');
+      const output = document.getElementById('output');
+
+      if (!targetUrl) return alert('Bir URL gir.');
+      btn.disabled = true;
+      output.innerHTML = '';
+      status.textContent = 'Site taranıyor, yapay zeka senaryoları ve sanal kullanıcıları üretiyor...';
+
+      try {
+        const res = await fetch('/api/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ targetUrl, countries })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Hata oluştu');
+
+        status.textContent = 'Tamamlandı: ' + data.totalVirtualUsers + ' sanal kullanıcı çalıştırıldı.';
+        let html = '<div class="card"><h3>Genel Özet</h3><p><b>Amaç:</b> ' + (data.sitePurpose || '-') + '</p><p><b>Akışlar:</b> ' + (data.identifiedFlows || []).join(', ') + '</p></div>';
+
+        for (const u of data.users || []) {
+          html += '<div class="card user-box"><h4>' + u.personaName + ' (' + u.countryCode + ' / ' + u.device + ') — ' + u.status + '</h4>';
+          html += '<p><b>Hedef:</b> ' + u.goal + '</p>';
+          if (u.consoleErrors?.length) html += '<div class="err">Console Hataları: ' + u.consoleErrors.join(' | ') + '</div>';
+          if (u.networkErrors?.length) html += '<div class="err">Network Hataları: ' + u.networkErrors.join(' | ') + '</div>';
+          for (const s of u.steps || []) {
+            const relImg = s.screenshotPath.replace(/\\/g, '/').split('/results/')[1];
+            html += '<div style="margin-top:6px;font-size:13px;">Adım ' + s.step + ': <b>' + s.action + '</b> (' + s.target + ') — ' + s.reason + '</div>';
+            if (relImg) html += '<img src="/results/' + relImg + '" />';
+          }
+          html += '</div>';
+        }
+        html += '<div class="card"><h3>Ham JSON Rapor</h3><pre>' + JSON.stringify(data, null, 2) + '</pre></div>';
+        output.innerHTML = html;
+      } catch (err) {
+        status.textContent = 'Hata: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
