@@ -2,25 +2,38 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <title>OMNILIGHT QA Agent</title>
+  <title>OMNILIGHT Persona QA Runner</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; max-width: 1000px; margin: 32px auto; padding: 0 16px; }
-    input, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; font-size: 14px; }
-    input { width: 340px; background: #1e293b; color: #fff; margin-bottom: 8px; }
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; max-width: 1040px; margin: 32px auto; padding: 0 16px; }
+    input, select, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; font-size: 14px; }
+    input, select { background: #1e293b; color: #fff; margin-bottom: 8px; }
+    input[type="url"] { width: 340px; }
+    input[type="text"] { width: 520px; max-width: 100%; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-top: 16px; }
-    .user-box { border-left: 4px solid #38bdf8; padding-left: 12px; margin-top: 14px; }
+    .user-box { border-left: 4px solid #38bdf8; padding-left: 14px; margin-top: 14px; }
+    .finding-box { background: #0f172a; border-left: 4px solid #f59e0b; padding: 10px 12px; border-radius: 6px; margin-top: 10px; }
+    .thought-box { color: #cbd5e1; font-style: italic; margin-top: 3px; }
     .timeline-row { padding: 8px 10px; border-bottom: 1px solid #334155; font-size: 13px; }
     pre { background: #020617; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; }
   </style>
 </head>
 <body>
-  <h1>OMNILIGHT Autonomous QA Runner</h1>
+  <h1>OMNILIGHT Persona QA Runner</h1>
   <div>
     <input id="urlInput" type="url" placeholder="https://ornek-site.com" />
-    <input id="mirrorInput" type="url" placeholder="Opsiyonel Mirror API (orn. https://proje.pages.dev/api/run)" />
+    <input id="mirrorInput" type="url" placeholder="Opsiyonel Mirror API (orn. https://...workers.dev/api/run)" />
     <br />
+    <input id="taskInput" type="text" placeholder="Gorev (orn. Yeni kullanici olarak ana degeri anla ve baslangic aksiyonuna git)" />
+    <br />
+    <label style="margin-right:8px;">Persona Sayisi:
+      <select id="personaCount">
+        <option value="3">3</option>
+        <option value="5" selected>5</option>
+        <option value="8">8</option>
+      </select>
+    </label>
     <label style="margin:0 8px 0 0;"><input type="checkbox" id="cAZ" checked style="width:auto;" /> AZ</label>
     <label style="margin:0 8px;"><input type="checkbox" id="cNL" checked style="width:auto;" /> NL</label>
     <label style="margin:0 8px;"><input type="checkbox" id="cTR" checked style="width:auto;" /> TR</label>
@@ -33,6 +46,8 @@
     async function startRun() {
       const targetUrl = document.getElementById('urlInput').value.trim();
       const mirrorApi = document.getElementById('mirrorInput').value.trim();
+      const task = document.getElementById('taskInput').value.trim();
+      const personaCount = Number(document.getElementById('personaCount').value);
       const countries = ['AZ', 'NL', 'TR'].filter(c => document.getElementById('c' + c).checked);
       const btn = document.getElementById('runBtn');
       const status = document.getElementById('status');
@@ -41,7 +56,7 @@
       if (!targetUrl) return alert('Bir URL gir.');
       btn.disabled = true;
       output.innerHTML = '';
-      status.textContent = 'Site taranıyor, sanal kullanıcılar ve eşzamanlı akış raporu hazırlanıyor...';
+      status.textContent = 'Sentetik personalar goreve cikiyor, dusunce loglari ve surtunmeler analiz ediliyor...';
 
       const endpoint = mirrorApi || '/api/run';
 
@@ -49,13 +64,35 @@
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ targetUrl, countries })
+          body: JSON.stringify({ targetUrl, task, countries, personaCount })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Hata oluştu');
+        const rawText = await res.text();
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          throw new Error('Gecersiz JSON yanit: ' + rawText.slice(0, 200));
+        }
+        if (!res.ok) throw new Error(data.error || 'Hata olustu');
 
-        status.textContent = 'Tamamlandı: ' + data.totalVirtualUsers + ' sanal kullanıcı çalıştırıldı.';
-        let html = '<div class="card"><h3>Genel Özet</h3><p><b>Site:</b> ' + (data.pageTitle || data.targetUrl) + '</p><p><b>Akışlar:</b> ' + (data.identifiedFlows || []).join(', ') + '</p></div>';
+        status.textContent = 'Tamamlandi: ' + data.totalVirtualUsers + ' sentetik persona gorevi tamamladi.';
+
+        let html = '<div class="card"><h3>Oturumlar Arasi Ozet</h3>';
+        html += '<p><b>Site:</b> ' + (data.pageTitle || data.targetUrl) + ' (HTTP ' + data.httpStatus + ')</p>';
+        html += '<p><b>Gorev:</b> ' + data.task + '</p>';
+        html += '<p><b>Ozet:</b> ' + (data.crossSessionSummary && data.crossSessionSummary.headline ? data.crossSessionSummary.headline : '') + '</p>';
+        html += '<p><b>Akislar:</b> ' + (data.identifiedFlows || []).join(', ') + '</p>';
+
+        const findings = (data.crossSessionSummary && data.crossSessionSummary.findings) || [];
+        if (findings.length) {
+          html += '<h4>Surtunme ve Iyilesme Bulgulari</h4>';
+          for (const f of findings) {
+            html += '<div class="finding-box"><b>[' + f.severity.toUpperCase() + '] ' + f.title + '</b> — <span>' + f.personaName + ' (' + f.countryCode + ')</span>';
+            html += '<div style="margin-top:4px;font-size:13px;">' + f.detail + '</div>';
+            html += '<div style="margin-top:4px;font-size:13px;color:#93c5fd;"><b>Oneri:</b> ' + f.recommendation + '</div></div>';
+          }
+        }
+        html += '</div>';
 
         const flatEvents = [];
         for (const u of data.users || []) {
@@ -65,25 +102,29 @@
               user: u.personaName + ' [' + u.countryCode + ']',
               action: s.action,
               target: s.target,
-              reason: s.reason
+              thought: s.thought
             });
           }
         }
         flatEvents.sort((a, b) => a.sec - b.sec);
 
         if (flatEvents.length) {
-          html += '<div class="card"><h3>Eşzamanlı Akış Zaman Çizelgesi</h3>';
+          html += '<div class="card"><h3>Eszamanli Akis ve Dusunce Zaman Cizelgesi</h3>';
           for (const ev of flatEvents) {
-            html += '<div class="timeline-row"><b>t=' + ev.sec + 's</b> — <b>' + ev.user + '</b>: ' + ev.action + ' → ' + ev.target + ' (' + ev.reason + ')</div>';
+            html += '<div class="timeline-row"><b>t=' + ev.sec + 's</b> — <b>' + ev.user + '</b>: ' + ev.action + ' → ' + ev.target;
+            if (ev.thought) html += '<div class="thought-box">"' + ev.thought + '"</div>';
+            html += '</div>';
           }
           html += '</div>';
         }
 
         for (const u of data.users || []) {
-          html += '<div class="card user-box"><h4>' + u.personaName + ' (' + u.countryCode + ' / ' + u.device + ') — ' + u.status + '</h4>';
-          html += '<p><b>Hedef:</b> ' + u.goal + '</p>';
+          html += '<div class="card user-box"><h4>' + u.personaName + ' (' + u.role + ' · ' + u.countryCode + ' / ' + u.device + ' · Sabir: ' + u.patience + ')</h4>';
+          html += '<p><b>Hedef:</b> ' + u.goal + ' | <b>Surtunme Puani:</b> ' + u.frictionScore + '</p>';
           for (const s of u.steps || []) {
-            html += '<div style="margin-top:6px;font-size:13px;">[t=' + (s.simulatedSecond ?? s.step) + 's] Adım ' + s.step + ': <b>' + s.action + '</b> (' + s.target + ') — ' + s.reason + '</div>';
+            html += '<div style="margin-top:8px;font-size:13px;">[t=' + (s.simulatedSecond ?? s.step) + 's] Adim ' + s.step + ': <b>' + s.action + '</b> (' + s.target + ') — ' + s.reason;
+            if (s.thought) html += '<div class="thought-box">Dusunce: "' + s.thought + '"</div>';
+            html += '</div>';
           }
           html += '</div>';
         }
